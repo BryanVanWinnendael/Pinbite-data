@@ -19,6 +19,9 @@ node scripts/build-places.mjs BE LU  # only these
 
 To add a country, add it to `COUNTRIES` in `scripts/build-places.mjs`.
 
+`world.json` has every country and city in the world, for the search in the app. It is made by hand with
+`npm install` and `node scripts/build-world.mjs`.
+
 ## Licence
 
 The lists are made from OpenStreetMap data, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),

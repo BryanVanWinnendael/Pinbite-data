@@ -1,0 +1,8 @@
+{
+  "name": "pinbite-data",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@rapideditor/country-coder": "^5.4.0"
+  }
+}

@@ -14,19 +14,17 @@ const QUERIES = {
   municipalities: 'rel["boundary"="administrative"]["admin_level"="8"](area.c);out geom;',
 };
 
-async function request(country, name) {
+async function request(name, ql) {
   const res = await fetch(`${SERVER}/interpreter`, {
     method: 'POST',
     headers: HEADERS,
-    body: new URLSearchParams({
-      data: `[out:json][timeout:170][maxsize:1000000000];area["ISO3166-1"="${country}"]["admin_level"="2"]->.c;${QUERIES[name]}`,
-    }),
+    body: new URLSearchParams({ data: `[out:json][timeout:170][maxsize:1000000000];${ql}` }),
     signal: AbortSignal.timeout(180_000),
   });
-  if (!res.ok) throw new Error(`${country} ${name}: the server answered ${res.status}`);
+  if (!res.ok) throw new Error(`${name}: the server answered ${res.status}`);
   const json = await res.json();
   // A query that ran out of time still answers 200, with a remark and partial data.
-  if (json.remark) throw new Error(`${country} ${name}: ${json.remark}`);
+  if (json.remark) throw new Error(`${name}: ${json.remark}`);
   return json;
 }
 
@@ -68,14 +66,17 @@ async function politely(run, tries = 4) {
   }
 }
 
-/** Kept for a day, so building again doesn't bother the free server. */
-export async function download(country, name) {
-  const file = path.join(CACHE, `${country}-${name}.json`);
+/** Answers are kept for a day, so building again doesn't bother the free server. */
+export async function query(name, ql) {
+  const file = path.join(CACHE, `${name.replace(' ', '-')}.json`);
   if (fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < 24 * 3600 * 1000)
     return JSON.parse(fs.readFileSync(file, 'utf8'));
-  console.log(`Downloading ${country} ${name}…`);
-  const json = await politely(() => request(country, name));
+  console.log(`Downloading ${name}…`);
+  const json = await politely(() => request(name, ql));
   fs.mkdirSync(CACHE, { recursive: true });
   fs.writeFileSync(file, JSON.stringify(json));
   return json;
 }
+
+export const download = (country, name) =>
+  query(`${country} ${name}`, `area["ISO3166-1"="${country}"]["admin_level"="2"]->.c;${QUERIES[name]}`);
