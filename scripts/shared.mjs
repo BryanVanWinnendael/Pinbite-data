@@ -1,6 +1,84 @@
-const LETTERS = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ı: 'i' };
+/** Letters that aren't a plain letter with an accent, including the Greek and Cyrillic alphabets. */
+const LETTERS = {
+  α: 'a',
+  β: 'v',
+  γ: 'g',
+  δ: 'd',
+  ε: 'e',
+  ζ: 'z',
+  η: 'i',
+  θ: 'th',
+  ι: 'i',
+  κ: 'k',
+  λ: 'l',
+  μ: 'm',
+  ν: 'n',
+  ξ: 'x',
+  ο: 'o',
+  π: 'p',
+  ρ: 'r',
+  σ: 's',
+  ς: 's',
+  τ: 't',
+  υ: 'y',
+  φ: 'f',
+  χ: 'ch',
+  ψ: 'ps',
+  ω: 'o',
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  д: 'd',
+  е: 'e',
+  ж: 'zh',
+  з: 'z',
+  и: 'i',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'h',
+  ц: 'ts',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'sht',
+  ы: 'y',
+  э: 'e',
+  ю: 'yu',
+  я: 'ya',
+  і: 'i',
+  є: 'ye',
+  ґ: 'g',
+  ђ: 'dj',
+  ј: 'j',
+  љ: 'lj',
+  њ: 'nj',
+  ћ: 'c',
+  џ: 'dz',
+  ѕ: 'dz',
+  ъ: 'a',
+  ь: '',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  ø: 'o',
+  ł: 'l',
+  đ: 'd',
+  ı: 'i',
+  þ: 'th',
+  ð: 'd',
+};
+
 /**
- * Makes text comparable: "Café d'Anvers" becomes "cafe danvers". The app has the same function in
+ * Makes text comparable: "Café d'Anvers" becomes "cafe danvers", and "Ταβέρνα" becomes "taverna". The app has the same function in
  * src/data/text.ts, and both have to stay equal: searches are compared with this text.
  * Only plain letters are kept, which halves the memory the search text takes on a phone.
  */
@@ -9,7 +87,9 @@ export const simplify = (s) =>
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f'’]/g, '')
-    .replace(/[ßæœøłđı]/g, (c) => LETTERS[c])
+    .replace(/ου/g, 'ou')
+    .replace(/μπ/g, 'b')
+    .replace(/[^\x00-\x7f]/g, (c) => LETTERS[c] ?? ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 

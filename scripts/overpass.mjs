@@ -27,15 +27,30 @@ async function request(country, name) {
   return json;
 }
 
-/** The free server is sometimes busy: wait a minute between tries. */
-async function withRetries(run, tries = 4) {
+/** The free server gives everyone a few turns at a time and tells when the next one is. */
+async function nextTurn() {
+  try {
+    const res = await fetch('https://overpass-api.de/api/status', { signal: AbortSignal.timeout(20_000) });
+    const text = await res.text();
+    if (/\d+ slots? available now/.test(text)) return 5;
+    const waits = [...text.matchAll(/in (-?\d+) seconds/g)].map((m) => +m[1]);
+    return waits.length ? Math.max(5, Math.min(...waits) + 2) : 60;
+  } catch {
+    return 60;
+  }
+}
+
+const sleep = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
+
+async function withRetries(run, tries = 6) {
   for (let i = 1; ; i++) {
     try {
       return await run();
     } catch (e) {
       if (i === tries) throw e;
-      console.log(`${e.message}. Trying again in a minute.`);
-      await new Promise((done) => setTimeout(done, 60_000));
+      const wait = Math.min(300, (await nextTurn()) + 15 * (i - 1));
+      console.log(`${e.message}. Trying again in ${wait} seconds.`);
+      await sleep(wait);
     }
   }
 }

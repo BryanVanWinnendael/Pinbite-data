@@ -5,7 +5,7 @@ Restaurants, cafes, fast food places and bars per country, for the Pinbite app.
 A GitHub job rebuilds the lists every week from [OpenStreetMap](https://www.openstreetmap.org) and publishes them:
 
 - [index.json](https://bryanvanwinnendael.github.io/Pinbite-data/index.json): the countries, with the date and size of each list
-- `BE.json`, `NL.json`, `LU.json`, `FR.json`, `DE.json`: the lists
+- one list per country in Europe, named after its country code, such as `BE.json`
 - [privacy.html](https://bryanvanwinnendael.github.io/Pinbite-data/privacy.html): the privacy policy of the app
 
 ## Build it yourself
@@ -13,7 +13,8 @@ A GitHub job rebuilds the lists every week from [OpenStreetMap](https://www.open
 Needs Node 22 or newer. The lists end up in `site/`.
 
 ```
-node scripts/build-places.mjs
+node scripts/build-places.mjs        # every country, takes a while
+node scripts/build-places.mjs BE LU  # only these
 ```
 
 To add a country, add it to `COUNTRIES` in `scripts/build-places.mjs`.

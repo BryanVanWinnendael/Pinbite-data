@@ -57,6 +57,8 @@ export function parseElement(el) {
   return {
     id: `${el.type[0]}${el.id}`,
     name: t.name,
+    // Finds "Ταβέρνα" by its English name too.
+    otherName: [t['name:en'], t.int_name].find((n) => n && n !== t.name),
     kind,
     lat,
     lon,

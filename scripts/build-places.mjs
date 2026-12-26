@@ -8,14 +8,63 @@ import { cellOf, simplify, tileKey } from './shared.mjs';
 /** The app ignores files with another number: raise it when the layout changes. */
 const FORMAT = 2;
 const KINDS = ['restaurant', 'cafe', 'fast_food', 'bar'];
-/** `min` is a safety check: with fewer places something went wrong and nothing is replaced. */
 const COUNTRIES = {
-  BE: { name: 'Belgium', min: 20_000, borders: true },
-  NL: { name: 'Netherlands', min: 25_000 },
-  LU: { name: 'Luxembourg', min: 1_500 },
-  FR: { name: 'France', min: 110_000 },
-  DE: { name: 'Germany', min: 140_000 },
+  BE: 'Belgium',
+  AL: 'Albania',
+  AD: 'Andorra',
+  AT: 'Austria',
+  BY: 'Belarus',
+  BA: 'Bosnia and Herzegovina',
+  BG: 'Bulgaria',
+  HR: 'Croatia',
+  CY: 'Cyprus',
+  CZ: 'Czechia',
+  DK: 'Denmark',
+  EE: 'Estonia',
+  FO: 'Faroe Islands',
+  FI: 'Finland',
+  FR: 'France',
+  DE: 'Germany',
+  GI: 'Gibraltar',
+  GR: 'Greece',
+  GG: 'Guernsey',
+  HU: 'Hungary',
+  IS: 'Iceland',
+  IE: 'Ireland',
+  IM: 'Isle of Man',
+  IT: 'Italy',
+  JE: 'Jersey',
+  XK: 'Kosovo',
+  LV: 'Latvia',
+  LI: 'Liechtenstein',
+  LT: 'Lithuania',
+  LU: 'Luxembourg',
+  MT: 'Malta',
+  MD: 'Moldova',
+  MC: 'Monaco',
+  ME: 'Montenegro',
+  NL: 'Netherlands',
+  MK: 'North Macedonia',
+  NO: 'Norway',
+  PL: 'Poland',
+  PT: 'Portugal',
+  RO: 'Romania',
+  SM: 'San Marino',
+  RS: 'Serbia',
+  SK: 'Slovakia',
+  SI: 'Slovenia',
+  ES: 'Spain',
+  SE: 'Sweden',
+  CH: 'Switzerland',
+  TR: 'Turkey',
+  UA: 'Ukraine',
+  GB: 'United Kingdom',
+  VA: 'Vatican City',
 };
+/** Belgium is the home country of the app, so it gets exact borders. */
+const HOME = 'BE';
+/** For trying something out: `node scripts/build-places.mjs MC GR` builds only those countries. */
+const only = process.argv.slice(2);
 
 const SITE = path.join(import.meta.dirname, '../site');
 /** Where the lists are online now, used when a country can't be rebuilt. */
@@ -85,19 +134,25 @@ function byNeighbours(places, towns) {
   };
 }
 
-async function build(code) {
-  const { name: country, min, borders } = COUNTRIES[code];
+/** The name in letters most people in Europe can read, when there is one. */
+const latinName = (tags) =>
+  /[\u0370-\u05ff]/.test(tags.name) ? (tags['name:en'] ?? tags.int_name ?? tags.name) : tags.name;
+
+async function build(code, previous) {
+  const country = COUNTRIES[code];
   const raw = await download(code, 'places');
   const places = raw.elements.map(parseElement).filter(Boolean);
   const townNodes = (await download(code, 'towns')).elements;
-  if (places.length < min) throw new Error(`${code}: only ${places.length} places found.`);
+  // Far fewer places than last time means something went wrong.
+  if (!places.length || places.length < (previous?.count ?? 0) * 0.8)
+    throw new Error(`${code}: only ${places.length} places found.`);
 
-  const municipality = borders && byBorders(await download(code, 'municipalities'));
+  const municipality = code === HOME && byBorders(await download(code, 'municipalities'));
   const cityAt =
     municipality ||
     byNeighbours(
       places,
-      townNodes.map((t) => ({ lat: t.lat, lon: t.lon, name: t.tags.name })),
+      townNodes.map((t) => ({ lat: t.lat, lon: t.lon, name: latinName(t.tags) })),
     );
 
   const tiles = {};
@@ -125,20 +180,22 @@ async function build(code) {
     while (row.at(-1) == null) row.pop();
     // One line per place: " name", " cuisine", " street city", latitude, longitude, area, position in the area.
     search.push(
-      `\n ${simplify(p.name)}\t ${simplify(p.cuisine ?? '')}\t ${simplify([p.street, city].filter(Boolean).join(' '))}\t${lat.toFixed(3)}\t${lon.toFixed(3)}\t${key}\t${rows.length}`,
+      `\n ${simplify([p.name, p.otherName].filter(Boolean).join(' '))}\t ${simplify(p.cuisine ?? '')}\t ${simplify([p.street, city].filter(Boolean).join(' '))}\t${lat.toFixed(3)}\t${lon.toFixed(3)}\t${key}\t${rows.length}`,
     );
     rows.push(row);
   }
 
   const RANK = { city: 0, town: 1, village: 2 };
+  // Capitals of small countries are often mapped as a town.
+  const rankOf = (tags) => (tags.capital === 'yes' ? 0 : RANK[tags.place]);
   const towns = townNodes
     .map(({ id, lat, lon, tags }) => {
-      const names = [tags.name, tags['name:nl'], tags['name:fr'], tags['name:en'], tags['name:de']];
+      const names = [tags.name, tags.int_name, tags['name:nl'], tags['name:fr'], tags['name:en'], tags['name:de']];
       const part = municipality && municipality(lat, lon);
       const detail = part && part !== tags.name ? `${part}, ${country}` : country;
       const aliases = [...new Set(names.filter(Boolean).map(simplify))].filter(Boolean);
-      const fields = [aliases.map((a) => `^${a}`).join(''), RANK[tags.place], round(lat), round(lon), `n${id}`];
-      return { rank: RANK[tags.place], line: `\n${[...fields, clean(tags.name), clean(detail)].join('\t')}` };
+      const fields = [aliases.map((a) => `^${a}`).join(''), rankOf(tags), round(lat), round(lon), `n${id}`];
+      return { rank: rankOf(tags), line: `\n${[...fields, clean(latinName(tags)), clean(detail)].join('\t')}` };
     })
     .sort((a, b) => a.rank - b.rank);
 
@@ -157,6 +214,7 @@ async function build(code) {
   const entry = {
     name: country,
     date,
+    count: places.length,
     /** Rounded download size in MB; the website sends it compressed. */
     mb: Math.max(1, Math.round((await compressedSize(text)) / 1e6)),
     /** The areas this country has restaurants in. */
@@ -193,24 +251,25 @@ async function websiteIndex() {
   return index?.format === FORMAT ? index : null;
 }
 
+fs.mkdirSync(SITE, { recursive: true });
+const write = (name, text) => fs.writeFileSync(path.join(SITE, `${name}.json`), text);
+
 const online = await websiteIndex();
 const index = { format: FORMAT, countries: {} };
-const lists = {};
-for (const code of Object.keys(COUNTRIES)) {
+for (const code of only.length ? only : Object.keys(COUNTRIES)) {
   let result;
   try {
-    result = await build(code);
+    result = await build(code, online?.countries[code]);
   } catch (e) {
     // One country failing shouldn't stop the others: its previous list stays online.
     result = await fromWebsite(online, code);
-    if (!result) throw e;
-    console.log(`${e.message} Kept the list of ${result.entry.date}.`);
+    if (!result && code === HOME) throw e;
+    console.log(`::warning::${e.message} ${result ? `Kept the list of ${result.entry.date}.` : 'Left out.'}`);
+    if (!result) continue;
   }
   index.countries[code] = result.entry;
-  lists[code] = result.text;
+  write(code, result.text);
 }
-
-fs.mkdirSync(SITE, { recursive: true });
-const write = (name, text) => fs.writeFileSync(path.join(SITE, `${name}.json`), text);
 write('index', JSON.stringify(index));
-for (const [code, text] of Object.entries(lists)) write(code, text);
+const total = Object.values(index.countries).reduce((n, c) => n + (c.count ?? 0), 0);
+console.log(`${Object.keys(index.countries).length} countries, ${total} places`);
