@@ -1,10 +1,10 @@
-# Rebuilds the restaurant lists of every country once a week, in the night from Sunday to Monday,
-# and puts them online, together with the privacy page.
-# When a run fails, the previous lists stay online.
+# Renews restaurant lists that are a week old, a few countries at a time, and puts them online together
+# with the privacy page. Small batches, because the free data server cuts off who asks too much at once.
+# When a run fails, everything that was online stays online. Most runs find nothing to do.
 name: Update places
 on:
   schedule:
-    - cron: '17 2 * * 1'
+    - cron: '17 2,8,14,20 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 60
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -24,10 +24,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: LIST_URL="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}" node scripts/build-places.mjs
-      - run: cp privacy.html site/
-      - uses: actions/upload-pages-artifact@v3
+      - id: build
+        run: LIST_URL="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}" node scripts/build-places.mjs
+        env:
+          # Started by hand: also publishes a changed privacy page.
+          PUBLISH_ANYWAY: ${{ github.event_name == 'workflow_dispatch' }}
+      - if: steps.build.outputs.publish
+        run: cp privacy.html site/
+      - if: steps.build.outputs.publish
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - id: deploy
+      - if: steps.build.outputs.publish
+        id: deploy
         uses: actions/deploy-pages@v4

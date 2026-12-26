@@ -2,7 +2,7 @@
 
 Restaurants, cafes, fast food places and bars per country, for the Pinbite app.
 
-A GitHub job rebuilds the lists every week from [OpenStreetMap](https://www.openstreetmap.org) and publishes them:
+A GitHub job renews every list weekly, a few countries at a time, from [OpenStreetMap](https://www.openstreetmap.org) and publishes them:
 
 - [index.json](https://bryanvanwinnendael.github.io/Pinbite-data/index.json): the countries, with the date and size of each list
 - one list per country in Europe, named after its country code, such as `BE.json`

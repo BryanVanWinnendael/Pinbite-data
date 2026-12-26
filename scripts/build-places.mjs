@@ -2,65 +2,70 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { FEATURES, parseElement } from './osm.mjs';
-import { download } from './overpass.mjs';
+import { CutOff, download } from './overpass.mjs';
 import { cellOf, simplify, tileKey } from './shared.mjs';
 
 /** The app ignores files with another number: raise it when the layout changes. */
 const FORMAT = 2;
 const KINDS = ['restaurant', 'cafe', 'fast_food', 'bar'];
+/** Built in this order when several are due. */
 const COUNTRIES = {
   BE: 'Belgium',
-  AL: 'Albania',
-  AD: 'Andorra',
-  AT: 'Austria',
-  BY: 'Belarus',
-  BA: 'Bosnia and Herzegovina',
-  BG: 'Bulgaria',
-  HR: 'Croatia',
-  CY: 'Cyprus',
-  CZ: 'Czechia',
-  DK: 'Denmark',
-  EE: 'Estonia',
-  FO: 'Faroe Islands',
-  FI: 'Finland',
+  NL: 'Netherlands',
+  LU: 'Luxembourg',
   FR: 'France',
   DE: 'Germany',
-  GI: 'Gibraltar',
-  GR: 'Greece',
-  GG: 'Guernsey',
-  HU: 'Hungary',
-  IS: 'Iceland',
-  IE: 'Ireland',
-  IM: 'Isle of Man',
-  IT: 'Italy',
-  JE: 'Jersey',
-  XK: 'Kosovo',
-  LV: 'Latvia',
-  LI: 'Liechtenstein',
-  LT: 'Lithuania',
-  LU: 'Luxembourg',
-  MT: 'Malta',
-  MD: 'Moldova',
-  MC: 'Monaco',
-  ME: 'Montenegro',
-  NL: 'Netherlands',
-  MK: 'North Macedonia',
-  NO: 'Norway',
-  PL: 'Poland',
-  PT: 'Portugal',
-  RO: 'Romania',
-  SM: 'San Marino',
-  RS: 'Serbia',
-  SK: 'Slovakia',
-  SI: 'Slovenia',
   ES: 'Spain',
-  SE: 'Sweden',
-  CH: 'Switzerland',
-  TR: 'Turkey',
-  UA: 'Ukraine',
+  IT: 'Italy',
   GB: 'United Kingdom',
+  PT: 'Portugal',
+  GR: 'Greece',
+  AT: 'Austria',
+  CH: 'Switzerland',
+  HR: 'Croatia',
+  TR: 'Turkey',
+  IE: 'Ireland',
+  DK: 'Denmark',
+  PL: 'Poland',
+  CZ: 'Czechia',
+  SE: 'Sweden',
+  NO: 'Norway',
+  HU: 'Hungary',
+  CY: 'Cyprus',
+  MT: 'Malta',
+  SI: 'Slovenia',
+  SK: 'Slovakia',
+  RO: 'Romania',
+  BG: 'Bulgaria',
+  IS: 'Iceland',
+  FI: 'Finland',
+  EE: 'Estonia',
+  LV: 'Latvia',
+  LT: 'Lithuania',
+  AL: 'Albania',
+  ME: 'Montenegro',
+  RS: 'Serbia',
+  BA: 'Bosnia and Herzegovina',
+  MK: 'North Macedonia',
+  XK: 'Kosovo',
+  AD: 'Andorra',
+  MC: 'Monaco',
+  SM: 'San Marino',
   VA: 'Vatican City',
+  LI: 'Liechtenstein',
+  GI: 'Gibraltar',
+  JE: 'Jersey',
+  GG: 'Guernsey',
+  IM: 'Isle of Man',
+  FO: 'Faroe Islands',
+  MD: 'Moldova',
+  UA: 'Ukraine',
+  BY: 'Belarus',
 };
+/** A list is renewed when it is this many days old. */
+const RENEW_AFTER = 7;
+/** Countries per run. The job runs a few times a day, so every country gets its turn within a week. */
+const PER_RUN = Number(process.env.PER_RUN ?? 13);
 /** Belgium is the home country of the app, so it gets exact borders. */
 const HOME = 'BE';
 /** For trying something out: `node scripts/build-places.mjs MC GR` builds only those countries. */
@@ -236,40 +241,61 @@ async function compressedSize(text) {
   return gzipSync(text).length;
 }
 
-/** The list that is online now, unless it can't be used. */
-async function fromWebsite(index, code) {
-  const entry = index?.countries[code];
-  if (!entry) return null;
-  const res = await fetch(`${published}/${code}.json`);
-  return res.ok ? { text: await res.text(), entry } : null;
-}
-
-async function websiteIndex() {
-  if (!published) return null;
-  const res = await fetch(`${published}/index.json`).catch(() => null);
-  const index = res?.ok ? await res.json() : null;
-  return index?.format === FORMAT ? index : null;
-}
-
-fs.mkdirSync(SITE, { recursive: true });
-const write = (name, text) => fs.writeFileSync(path.join(SITE, `${name}.json`), text);
-
-const online = await websiteIndex();
-const index = { format: FORMAT, countries: {} };
-for (const code of only.length ? only : Object.keys(COUNTRIES)) {
-  let result;
-  try {
-    result = await build(code, online?.countries[code]);
-  } catch (e) {
-    // One country failing shouldn't stop the others: its previous list stays online.
-    result = await fromWebsite(online, code);
-    if (!result && code === HOME) throw e;
-    console.log(`::warning::${e.message} ${result ? `Kept the list of ${result.entry.date}.` : 'Left out.'}`);
-    if (!result) continue;
+/** Reads a file that is online now. Any trouble stops the run, so what is online is never replaced by less. */
+async function online(name) {
+  for (let i = 1; ; i++) {
+    const res = await fetch(`${published}/${name}.json?${Date.now()}`).catch(() => null);
+    if (res?.ok) return res.text();
+    if (res?.status === 404 && name === 'index') return null;
+    if (i === 4) throw new Error(`${name}.json can't be read from the website (${res?.status ?? 'no answer'}).`);
+    await new Promise((done) => setTimeout(done, 5000 * i));
   }
-  index.countries[code] = result.entry;
-  write(code, result.text);
 }
-write('index', JSON.stringify(index));
-const total = Object.values(index.countries).reduce((n, c) => n + (c.count ?? 0), 0);
-console.log(`${Object.keys(index.countries).length} countries, ${total} places`);
+
+const text = published ? await online('index') : null;
+const old = text && JSON.parse(text).format === FORMAT ? JSON.parse(text).countries : {};
+const age = (code) => (old[code] ? (Date.now() - Date.parse(old[code].date)) / 86_400_000 : Infinity);
+
+const due = only.length
+  ? only
+  : Object.keys(COUNTRIES)
+      .filter((code) => age(code) >= RENEW_AFTER)
+      // New countries first, then the oldest.
+      .sort((a, b) => (age(a) === age(b) ? 0 : age(b) - age(a)))
+      .slice(0, PER_RUN);
+console.log(due.length ? `To do now: ${due.join(' ')}` : 'Every list is up to date.');
+
+fs.rmSync(SITE, { recursive: true, force: true });
+fs.mkdirSync(SITE, { recursive: true });
+const write = (name, content) => fs.writeFileSync(path.join(SITE, `${name}.json`), content);
+
+const fresh = {};
+for (const code of due) {
+  try {
+    const { text, entry } = await build(code, old[code]);
+    write(code, text);
+    fresh[code] = entry;
+  } catch (e) {
+    console.log(`::warning::${e.message}`);
+    if (e instanceof CutOff) {
+      console.log('Stopping here. The next run continues with the rest.');
+      break;
+    }
+  }
+}
+
+const done = Object.keys(fresh).length;
+if (done || process.env.PUBLISH_ANYWAY === 'true') {
+  // The website is replaced as a whole, so the other lists come along unchanged.
+  const countries = {};
+  for (const code of Object.keys(COUNTRIES)) {
+    if (!fresh[code] && old[code]) write(code, await online(code));
+    if (fresh[code] ?? old[code]) countries[code] = fresh[code] ?? old[code];
+  }
+  write('index', JSON.stringify({ format: FORMAT, countries }));
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'publish=true\n');
+  const missing = Object.keys(COUNTRIES).filter((code) => !countries[code]);
+  console.log(
+    `${done} new, ${Object.keys(countries).length} countries in total. Still to come: ${missing.join(' ') || 'none'}`,
+  );
+}
