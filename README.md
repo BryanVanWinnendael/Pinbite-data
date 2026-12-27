@@ -6,7 +6,8 @@ A GitHub job renews every list weekly, a few countries at a time, from [OpenStre
 
 - [index.json](https://bryanvanwinnendael.github.io/Pinbite-data/index.json): the countries, with the date and size of each list
 - one list per country in Europe, named after its country code, such as `BE.json`
-- [privacy.html](https://bryanvanwinnendael.github.io/Pinbite-data/privacy.html): the privacy policy of the app
+
+The website and privacy policy of the app are at [pinbite.bryanvanw.me](https://pinbite.bryanvanw.me).
 
 ## Build it yourself
 

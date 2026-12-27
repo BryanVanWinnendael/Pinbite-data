@@ -1,5 +1,5 @@
-# Renews restaurant lists that are a week old, a few countries at a time, and puts them online together
-# with the privacy page. Small batches, because the free data server cuts off who asks too much at once.
+# Renews restaurant lists that are a week old, a few countries at a time, and puts them online.
+# Small batches, because the free data server cuts off who asks too much at once.
 # When a run fails, everything that was online stays online. Most runs find nothing to do.
 name: Update places
 on:
@@ -27,10 +27,8 @@ jobs:
       - id: build
         run: LIST_URL="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}" node scripts/build-places.mjs
         env:
-          # Started by hand: also publishes a changed privacy page.
+          # Started by hand: also publishes when no list was due.
           PUBLISH_ANYWAY: ${{ github.event_name == 'workflow_dispatch' }}
-      - if: steps.build.outputs.publish
-        run: cp privacy.html site/
       - if: steps.build.outputs.publish
         uses: actions/upload-pages-artifact@v3
         with:
