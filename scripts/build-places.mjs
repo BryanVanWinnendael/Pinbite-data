@@ -181,6 +181,9 @@ async function build(code, previous) {
       p.phone,
       p.hours,
       p.features?.map((f) => FEATURES.findIndex(([, , label]) => label === f)),
+      // Added later: older versions of the app leave these out.
+      p.menu,
+      p.booking,
     ];
     while (row.at(-1) == null) row.pop();
     // One line per place: " name", " cuisine", " street city", latitude, longitude, area, position in the area.

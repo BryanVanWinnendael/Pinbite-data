@@ -69,5 +69,7 @@ export function parseElement(el) {
     phone: (t.phone ?? t['contact:phone'])?.split(';')[0].trim(),
     hours: t.opening_hours,
     features: features(t),
+    menu: safeUrl(t['website:menu'] ?? t['menu:url']),
+    booking: safeUrl(t['reservation:website'] ?? t['website:booking'] ?? t['website:reservation']),
   };
 }
